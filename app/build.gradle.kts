@@ -14,8 +14,8 @@ android {
         applicationId = "com.conza.outpost"
         minSdk = 24
         targetSdk = 36
-        versionCode = 14
-        versionName = "1.4.0"
+        versionCode = 15
+        versionName = "1.4.1"
     }
 
     // One universal APK (emulators, any device) plus a slim arm64 APK for modern phones.
@@ -40,6 +40,14 @@ android {
             initWith(getByName("release"))
             applicationIdSuffix = ".preview"
             versionNameSuffix = "-preview"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+        }
+        create("chatPreview") {
+            initWith(getByName("release"))
+            // Separate even from an existing Preview: no uninstall or data replacement to test chat.
+            applicationIdSuffix = ".preview.chat"
+            versionNameSuffix = "-chat-preview"
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += "release"
         }

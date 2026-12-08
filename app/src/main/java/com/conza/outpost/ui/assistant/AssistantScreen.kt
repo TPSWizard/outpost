@@ -92,6 +92,8 @@ fun AssistantScreen(
     val sessions by vm.sessions.collectAsStateWithLifecycle()
     val sid by vm.sessionId.collectAsStateWithLifecycle()
     val gen by vm.generation.collectAsStateWithLifecycle()
+    val submitting by vm.submitting.collectAsStateWithLifecycle()
+    val notice by vm.notice.collectAsStateWithLifecycle()
     val readiness by vm.readiness.collectAsStateWithLifecycle()
     val models by vm.models.collectAsStateWithLifecycle()
     val offlineReferences by vm.offlineReferences.collectAsStateWithLifecycle()
@@ -102,7 +104,7 @@ fun AssistantScreen(
     var showHistory by remember { mutableStateOf(false) }
     var modelMenu by remember { mutableStateOf(false) }
     val list = rememberLazyListState()
-    val busy = gen != null && gen?.phase != "Done"
+    val busy = submitting || (gen != null && gen?.phase != "Done")
 
     // Re-check models when returning from Content or Settings.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -182,6 +184,7 @@ fun AssistantScreen(
             }
 
             pdfStatus?.let { Text(it, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error) }
             if (index.running && index.pending > 0) {
                 Text("Indexing notes for search… ${index.pending} passages left", style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -193,9 +196,11 @@ fun AssistantScreen(
                 Spacer(Modifier.width(6.dp))
                 FilterChip(answerMode == "explain", { vm.setAnswerMode("explain") }, label = { Text("Explain") })
                 Spacer(Modifier.weight(1f))
-                gen?.tokensPerSecond?.let { Text("%.1f tok/s".format(it), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                gen?.takeIf { it.sessionId == sid }?.firstTokenMillis?.let {
+                    Text(if (it == 0L) "Instant" else "Started in %.1fs".format(it / 1000.0), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
-            Text("Short uses the bundled guide and fast text search. Explain searches more deeply and may take longer.",
+            Text("Chat normally and ask follow-ups. My library adds relevant references. Explain gives longer replies. Check important facts against reviewed sources.",
                 modifier = Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.Bottom) {
@@ -209,7 +214,7 @@ fun AssistantScreen(
                 Spacer(Modifier.width(8.dp))
                 if (busy) FilledIconButton(onClick = vm::stop) { Icon(Icons.Filled.Stop, "Stop") }
                 else FilledIconButton(onClick = { vm.send(input); input = "" }, enabled = input.isNotBlank() &&
-                    (readiness is Readiness.Local || readiness is Readiness.Remote || com.conza.outpost.griddown.FieldGuide.safetyCardId(input) != null)) {
+                    (readiness is Readiness.Local || readiness is Readiness.Remote || com.conza.outpost.ai.Conversation.immediateReply(input) != null || com.conza.outpost.griddown.FieldGuide.safetyCardId(input) != null)) {
                     Icon(Icons.AutoMirrored.Filled.Send, "Send")
                 }
             }
@@ -253,10 +258,10 @@ private fun SetupCard(title: String, body: String, onGetModels: (() -> Unit)?, o
 @Composable
 private fun Intro(onPick: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Ask questions offline", style = MaterialTheme.typography.titleMedium)
-        Text("Answers draw on your downloaded libraries (Wikipedia, medical guides…), notes, and documents, with numbered sources you can open.",
+        Text("Let's talk", style = MaterialTheme.typography.titleMedium)
+        Text("Ask a question, talk through a plan, or just chat. Follow-ups stay with the topic. Relevant offline guides, notes, and documents can add sources you can open.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        listOf("How do I treat a second-degree burn?", "How can I purify water without a filter?", "What are the signs of hypothermia?")
+        listOf("Hey", "Help me think through a weekend camping trip", "How can I purify water without a filter?")
             .forEach { AssistChip(onClick = { onPick(it) }, label = { Text(it) }) }
     }
 }
@@ -300,6 +305,8 @@ private fun MessageBubble(m: ChatMessage, live: Generation?, onOpenSource: (Sour
                     Spacer(Modifier.width(8.dp))
                     Text(live.phase, style = MaterialTheme.typography.bodySmall)
                 }
+            } else if (text.isBlank()) {
+                Text("Reply interrupted. You can ask again.", style = MaterialTheme.typography.bodySmall)
             } else {
                 SelectionContainer { Text(text, style = MaterialTheme.typography.bodyMedium) }
             }
@@ -322,11 +329,6 @@ private fun MessageBubble(m: ChatMessage, live: Generation?, onOpenSource: (Sour
                         }
                     }
                 }
-            }
-            if (!mine && live == null && sources.isEmpty() && m.content.isNotBlank() && !m.content.startsWith("⚠️")) {
-                Spacer(Modifier.size(6.dp))
-                Text("Source: the model's general knowledge, not your library. Double-check anything important.",
-                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (sources.isNotEmpty()) {
                 Spacer(Modifier.size(6.dp))

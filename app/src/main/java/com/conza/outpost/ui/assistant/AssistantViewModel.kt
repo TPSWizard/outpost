@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import com.conza.outpost.data.InventoryItem
 import com.conza.outpost.data.MapMarker
 import com.conza.outpost.data.Note
@@ -40,6 +41,10 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app) {
         if (id == null) flowOf(emptyList()) else c.db.chats().observeMessages(id)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val generation = assistant.generation
+    val submitting = MutableStateFlow(false)
+    val notice = MutableStateFlow<String?>(null)
+    private var selectionRevision = 0
+    private var stopRequested = false
 
     private val _readiness = MutableStateFlow<Readiness?>(null)
     val readiness: StateFlow<Readiness?> = _readiness
@@ -61,7 +66,11 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app) {
         c.syncPdfIndex()
         c.syncTextIndex()
         // Resume the most recent chat.
-        viewModelScope.launch { if (sessionId.value == null) sessionId.value = c.db.chats().observeSessions().first().firstOrNull()?.id }
+        val revision = selectionRevision
+        viewModelScope.launch {
+            val recent = c.db.chats().observeSessions().first().firstOrNull()?.id
+            if (selectionRevision == revision && sessionId.value == null) sessionId.value = recent
+        }
     }
 
     fun refresh() = viewModelScope.launch {
@@ -70,17 +79,32 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun send(text: String) {
-        if (text.isBlank() || assistant.busy) return
-        viewModelScope.launch { sessionId.value = assistant.send(sessionId.value, text.trim()) }
+        if (text.isBlank() || submitting.value || assistant.busy) return
+        submitting.value = true
+        stopRequested = false
+        notice.value = null
+        val revision = selectionRevision
+        val sid = sessionId.value
+        viewModelScope.launch {
+            try {
+                val sent = assistant.send(sid, text.trim())
+                if (selectionRevision == revision) sessionId.value = sent
+                // Stop/new-chat may have been tapped while Room was still reserving the turn.
+                if (stopRequested || selectionRevision != revision) assistant.stop()
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { notice.value = e.message ?: "Couldn't send that message. Please try again." }
+            finally { submitting.value = false }
+        }
     }
 
-    fun stop() = assistant.stop()
+    fun stop() { stopRequested = true; assistant.stop() }
 
-    fun newChat() { sessionId.value = null }
-    fun open(id: Long) { sessionId.value = id }
+    fun newChat() { selectionRevision++; stop(); sessionId.value = null }
+    fun open(id: Long) { selectionRevision++; stop(); sessionId.value = id }
     fun delete(id: Long) = viewModelScope.launch {
+        if (assistant.generation.value?.sessionId == id) assistant.stopAndWait()
         c.db.chats().deleteMessages(id); c.db.chats().deleteSession(id)
-        if (sessionId.value == id) sessionId.value = null
+        if (sessionId.value == id) { selectionRevision++; sessionId.value = null }
     }
 
     fun setUseSources(v: Boolean) { settings.useSources = v; useSources.value = v }

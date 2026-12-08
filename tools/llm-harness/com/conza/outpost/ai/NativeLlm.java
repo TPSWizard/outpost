@@ -1,6 +1,6 @@
 package com.conza.outpost.ai;
 public class NativeLlm {
-  public static native void nativeInit(String dir);
+  public static native void nativeInit(String dir, boolean safeMode);
   public static native String nativeSystemInfo();
   public static native long nativeLoad(String path, int nCtx, int nThreads, boolean embedding);
   public static native void nativeFree(long h);

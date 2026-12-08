@@ -1,0 +1,115 @@
+name: Outpost Chat Preview
+
+on:
+  push:
+    branches: ['codex/conversational-assistant']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: outpost-chat-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Test and lint the optimized Chat Preview
+        run: ./gradlew :app:testChatPreviewUnitTest :app:lintChatPreview --no-daemon --max-workers=2 --stacktrace
+      - name: Assemble Chat Preview
+        run: ./gradlew :app:assembleChatPreview --no-daemon --max-workers=2 --stacktrace
+      - name: Verify package isolation and bundled content
+        shell: bash
+        run: |
+          apk="$RUNNER_TEMP/Outpost-Chat-Preview-arm64.apk"
+          cp app/build/outputs/apk/chatPreview/app-arm64-v8a-chatPreview.apk "$apk"
+          build_tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$build_tools/apksigner" verify --verbose "$apk"
+          "$build_tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/chat-preview-badging.txt"
+          grep -Fx "application-label:'Outpost Chat Preview'" "$RUNNER_TEMP/chat-preview-badging.txt"
+          grep -Fx "native-code: 'arm64-v8a'" "$RUNNER_TEMP/chat-preview-badging.txt"
+          apkanalyzer manifest print "$apk" > "$RUNNER_TEMP/chat-preview-manifest.xml"
+          python3 - "$RUNNER_TEMP/chat-preview-manifest.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          manifest = ET.parse(sys.argv[1]).getroot()
+          package = 'com.conza.outpost.preview.chat'
+          android = '{http://schemas.android.com/apk/res/android}'
+          assert manifest.attrib['package'] == package
+          assert android + 'sharedUserId' not in manifest.attrib
+          authorities = [p.attrib[android + 'authorities'] for p in manifest.findall('./application/provider')]
+          assert package + '.files' in authorities
+          assert all(a.startswith(package + '.') for a in authorities)
+          print('Separate package and provider authorities verified:', package)
+          PY
+          unzip -Z1 "$apk" > "$RUNNER_TEMP/chat-preview-files.txt"
+          grep -Fx 'lib/arm64-v8a/liboutpost_llm.so' "$RUNNER_TEMP/chat-preview-files.txt"
+          grep -Fx 'lib/arm64-v8a/libllama.so' "$RUNNER_TEMP/chat-preview-files.txt"
+          grep -Fx 'assets/griddown/field-guide.json' "$RUNNER_TEMP/chat-preview-files.txt"
+          grep -Fx 'assets/food/content.json' "$RUNNER_TEMP/chat-preview-files.txt"
+          sha256sum "$apk"
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ${{ runner.temp }}/Outpost-Chat-Preview-arm64.apk
+          archive: false
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: chat-verification
+          path: |
+            app/build/reports/tests/
+            app/build/reports/lint-results-chatPreview.*
+            app/build/test-results/
+            app/build/llm-fixtures/
+            app/schemas/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: conversation-fixtures
+          path: app/build/llm-fixtures/conversation.properties
+          if-no-files-found: error
+
+  qwen-conversation:
+    needs: preview
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/download-artifact@v8
+        with:
+          name: conversation-fixtures
+          path: tools/llm-harness/fixtures
+      - name: Build the pinned native bridge for Linux JNI verification
+        working-directory: tools/llm-harness
+        run: |
+          mkdir -p llama-src models
+          curl -fL --retry 3 https://github.com/ggml-org/llama.cpp/archive/0ec4027a2a0183de87c007069adddc06e665f7de.tar.gz | tar -xz --strip-components=1 -C llama-src
+          cmake -S ../../app/src/main/cpp -B host -G Ninja -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=ON -DLLAMA_SRC="$PWD/llama-src"
+          cmake --build host --parallel 2
+          ./host/core_plan_test
+      - name: Exercise real Qwen3 1.7B replies, follow-ups and stopping
+        working-directory: tools/llm-harness
+        run: |
+          curl -fL --retry 3 https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_0.gguf -o models/qwen3-1.7b.gguf
+          javac -d out ConversationCheck.java com/conza/outpost/ai/*.java
+          java -cp out ConversationCheck models/qwen3-1.7b.gguf fixtures/conversation.properties > conversation-results.txt
+          cat conversation-results.txt
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: qwen-conversation-results
+          path: tools/llm-harness/conversation-results.txt

@@ -23,6 +23,7 @@ object Conversation {
     private val followUps = Regex("^(how (long|much|many)|why|what (about|if|next)|which|is (it|that)|does (it|that)|can (it|that)|and |but |then|tell me more|explain (that|it)|go on|continue|more detail|make (it|that)|say (it|that)).*")
     private val references = Regex("\\b(it|that|those|these|they|them|this|same|longer|shorter)\\b")
     private val creative = Regex("^(write|rewrite|compose|translate|summarize|brainstorm|imagine|roleplay|chat|let's talk|lets talk|i (feel|am|m |think|want|like|love|hate|understand)|i'm)\\b")
+    private val conversational = Regex("^(can (we|you) (just |please )?(talk|chat|listen|understand|hear)|help me (think|plan|decide|write|talk)|i (need to talk|need someone|could use)|what do you think|you (misunderstood|are wrong)|that's not|that is not)\\b")
     private val filler = setOf("hey", "hi", "hello", "long", "much", "many", "take", "takes", "time", "then", "next", "more", "less", "also", "still", "just", "really", "need", "want", "help", "work", "works", "way", "make", "give", "good", "bad", "best", "fastest", "quickest", "safest", "better", "thing", "things", "something", "anything", "doing", "going", "doesn", "don", "think")
 
     fun immediateReply(text: String): String? = when (normalized(text)) {
@@ -71,8 +72,8 @@ object Conversation {
         if (followUp && topic == null) return Plan(
             reply = "What are you referring to? Tell me the topic or step, and I'll help.")
         val subject = topic ?: question
-        val conversational = creative.containsMatchIn(normalized(subject)) || topicTerms(subject).isEmpty()
-        val query = if (useSources && !conversational && (!followUp || topic != null)) subject else null
+        val chat = creative.containsMatchIn(normalized(subject)) || conversational.containsMatchIn(normalized(subject)) || topicTerms(subject).isEmpty()
+        val query = if (useSources && !chat && (!followUp || topic != null)) subject else null
         val household = Regex("\\b(my|our) (supplies|household|family|inventory|medications|food|water|pantry)|\\b(go bag|checklist|outage plan)\\b", RegexOption.IGNORE_CASE).containsMatchIn(subject)
         return Plan(query = query, topic = topic, turns = turns, household = household)
     }

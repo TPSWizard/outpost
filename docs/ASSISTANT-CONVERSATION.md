@@ -18,7 +18,7 @@ Reviewed emergency-card routing and confirmed tool actions remain available. Qwe
 
 `Outpost Chat Preview` has package `com.conza.outpost.preview.chat`, separate from regular Outpost and Outpost Preview. It can coexist with both, with its own data and settings. No uninstall or data migration is required. It retains the food/pantry features from the food preview branch.
 
-Download a chat model in **this** installation while connected. Select **On-device** in Assistant settings; an embedding model is not required. Existing downloads in another app's private storage are not automatically shared. Then turn on airplane mode and test:
+Download a chat model in **this** installation while connected. Select **On this phone** in Assistant settings; an embedding model is not required. Existing downloads in another app's private storage are not automatically shared. Then turn on airplane mode and test:
 
 1. In Explain with My library enabled, send `hey`. Expect a greeting, no medicine and no source links.
 2. Say `My tent is green and named Willow. Remember that.` Then ask `What color is my tent?` Expect green, with no unrelated references.

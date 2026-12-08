@@ -52,7 +52,8 @@ class ConversationTest {
     }
 
     @Test fun ordinaryConversationAndCreativeRequestsUseTheModelWithoutRetrieval() {
-        for (q in listOf("I'm a bit nervous about camping", "I understand, but I think I'd rather stay home", "Write a poem about stars", "Let's talk about my day")) {
+        for (q in listOf("I'm a bit nervous about camping", "I understand, but I think I'd rather stay home", "Write a poem about stars", "Let's talk about my day",
+            "Can we just chat for a bit?", "Can you understand me?", "Help me think through a weekend camping trip", "I need someone to talk to")) {
             val plan = Conversation.plan(q, burnHistory, true)
             assertNull(q, plan.reply)
             assertNull(q, plan.query)

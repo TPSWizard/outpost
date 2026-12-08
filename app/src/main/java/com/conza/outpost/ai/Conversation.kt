@@ -72,7 +72,11 @@ object Conversation {
         if (followUp && topic == null) return Plan(
             reply = "What are you referring to? Tell me the topic or step, and I'll help.")
         val subject = topic ?: question
-        val chat = creative.containsMatchIn(normalized(subject)) || conversational.containsMatchIn(normalized(subject)) || topicTerms(subject).isEmpty()
+        val intent = normalized(subject).replace(Regex("^(hey|hi|hello) +"), "")
+        // Introducing a personal detail is conversation, not a request to look that detail up.
+        val personalStatement = Regex("^(i|i'm|my|we|we're|our|you|you're|your|yes|no|okay|ok|right|sure|thanks)\\b").containsMatchIn(intent) &&
+            '?' !in subject && !Regex("\\b(how|what|why|when|where|which|who)\\b").containsMatchIn(intent)
+        val chat = personalStatement || creative.containsMatchIn(intent) || conversational.containsMatchIn(intent) || topicTerms(subject).isEmpty()
         val query = if (useSources && !chat && (!followUp || topic != null)) subject else null
         val household = Regex("\\b(my|our) (supplies|household|family|inventory|medications|food|water|pantry)|\\b(go bag|checklist|outage plan)\\b", RegexOption.IGNORE_CASE).containsMatchIn(subject)
         return Plan(query = query, topic = topic, turns = turns, household = household)

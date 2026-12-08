@@ -3,7 +3,7 @@ public class Main {
   static float cos(float[] a, float[] b){ float d=0,x=0,y=0; for(int i=0;i<a.length;i++){d+=a[i]*b[i];x+=a[i]*a[i];y+=b[i]*b[i];} return (float)(d/Math.sqrt(x*y)); }
   public static void main(String[] a) throws Exception {
     System.load(new java.io.File("host/liboutpost_llm.so").getAbsolutePath());
-    NativeLlm.nativeInit("host/bin");
+    NativeLlm.nativeInit("host/bin", false);
     long h = NativeLlm.nativeLoad("models/qwen0.5.gguf", 2048, 2, false);
     System.out.println("handle="+h+" ctx="+NativeLlm.nativeContextSize(h));
     StringBuilder sb = new StringBuilder();

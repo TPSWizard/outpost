@@ -16,7 +16,7 @@ object Conversation {
     private fun normalized(text: String) = text.lowercase().trim()
         .replace(Regex("[^\\p{L}\\p{N}' ]"), " ").replace(Regex(" +"), " ").trim()
 
-    private val greetings = setOf("hi", "hey", "hello", "hello there", "hey there", "hi there", "yo", "hiya", "good morning", "good afternoon", "good evening", "hey outpost", "hello outpost")
+    private val greetings = setOf("hi", "hey", "hello", "hello there", "hey there", "hi there", "yo", "hiya", "good morning", "good afternoon", "good evening", "hey outpost", "hello outpost", "hi outpost")
     private val thanks = setOf("thanks", "thank you", "thanks a lot", "thank you very much", "cheers", "ok thanks", "okay thanks")
     private val capabilities = setOf("help", "what can you do", "what can you help me with", "how do i use this", "who are you", "can you talk", "can we talk", "can we chat")
     private val smallTalk = setOf("how are you", "how are you doing", "what's up", "whats up", "how's it going", "hows it going")

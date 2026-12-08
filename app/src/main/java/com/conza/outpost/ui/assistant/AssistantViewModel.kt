@@ -44,6 +44,7 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app) {
     val submitting = MutableStateFlow(false)
     val notice = MutableStateFlow<String?>(null)
     private var selectionRevision = 0
+    private var stopRequested = false
 
     private val _readiness = MutableStateFlow<Readiness?>(null)
     val readiness: StateFlow<Readiness?> = _readiness
@@ -80,6 +81,7 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app) {
     fun send(text: String) {
         if (text.isBlank() || submitting.value || assistant.busy) return
         submitting.value = true
+        stopRequested = false
         notice.value = null
         val revision = selectionRevision
         val sid = sessionId.value
@@ -87,16 +89,18 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val sent = assistant.send(sid, text.trim())
                 if (selectionRevision == revision) sessionId.value = sent
+                // Stop/new-chat may have been tapped while Room was still reserving the turn.
+                if (stopRequested || selectionRevision != revision) assistant.stop()
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { notice.value = e.message ?: "Couldn't send that message. Please try again." }
             finally { submitting.value = false }
         }
     }
 
-    fun stop() = assistant.stop()
+    fun stop() { stopRequested = true; assistant.stop() }
 
-    fun newChat() { selectionRevision++; assistant.stop(); sessionId.value = null }
-    fun open(id: Long) { selectionRevision++; assistant.stop(); sessionId.value = id }
+    fun newChat() { selectionRevision++; stop(); sessionId.value = null }
+    fun open(id: Long) { selectionRevision++; stop(); sessionId.value = id }
     fun delete(id: Long) = viewModelScope.launch {
         if (assistant.generation.value?.sessionId == id) assistant.stopAndWait()
         c.db.chats().deleteMessages(id); c.db.chats().deleteSession(id)

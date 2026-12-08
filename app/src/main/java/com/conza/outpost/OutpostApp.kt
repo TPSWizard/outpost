@@ -34,7 +34,7 @@ class AppContainer(private val context: Context) {
     val db: OutpostDatabase = OutpostDatabase.create(context)
     val storage = ContentStorage(context)
     val catalog = CatalogRepository(context, http)
-    val downloader = ContentDownloader(context)
+    val downloader by lazy { ContentDownloader(context) }
     val settings = Settings(context)
 
     /** Loading libzim's native code (~18 MB) is deferred until the Library is opened. */
